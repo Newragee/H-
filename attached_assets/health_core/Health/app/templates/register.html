@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Регистрация · HealthChat{% endblock %}
+{% block body_cls %} class="auth-page"{% endblock %}
+{% block sidebar %}{% endblock %}
+
+{% block content %}
+<div class="auth-card">
+  <div class="auth-logo">
+    <div class="auth-logo-icon">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1A1208" stroke-width="2.5"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>
+    </div>
+    HealthChat
+  </div>
+  <p class="auth-hint">Создайте аккаунт — это займёт минуту</p>
+
+  <div class="field">
+    <label>Имя пользователя</label>
+    <input type="text" id="un" placeholder="username" autocomplete="username">
+  </div>
+  <div class="field">
+    <label>Отображаемое имя <span style="font-weight:300;text-transform:none;letter-spacing:0;font-size:.75rem">(необязательно)</span></label>
+    <input type="text" id="dn" placeholder="Например: Дедушка Вася">
+  </div>
+  <div class="field">
+    <label>Пароль</label>
+    <input type="password" id="pw" placeholder="••••••••" autocomplete="new-password">
+  </div>
+
+  <button class="btn btn-gold btn-full" id="btn" onclick="doReg()">Зарегистрироваться</button>
+
+  <div class="divider"><span>или</span></div>
+  <p style="text-align:center;font-size:.85rem;color:var(--muted)">
+    Уже есть аккаунт? <a href="/login">Войти</a>
+  </p>
+</div>
+
+<script>
+async function doReg() {
+  const un=document.getElementById('un').value.trim();
+  const pw=document.getElementById('pw').value;
+  const dn=document.getElementById('dn').value.trim();
+  if (!un||!pw) { toast('Заполните обязательные поля','err'); return; }
+  const btn=document.getElementById('btn');
+  btn.textContent='Создаём…'; btn.disabled=true;
+  try {
+    const body={username:un,password:pw};
+    if(dn) body.display_name=dn;
+    const d=await api('/api/v1/auth/register','POST',body,null);
+    setToken(d.access_token);
+    location.href='/';
+  } catch(e) {
+    toast(e.message||'Ошибка регистрации','err');
+    btn.textContent='Зарегистрироваться'; btn.disabled=false;
+  }
+}
+</script>
+{% endblock %}

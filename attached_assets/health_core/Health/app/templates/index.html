@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Главная · HealthChat{% endblock %}
+{% block nv_home %}active{% endblock %}
+
+{% block content %}
+<!-- Гость -->
+<div id="guest" style="display:none;padding-top:60px;max-width:520px">
+  <div class="eyebrow">Добро пожаловать</div>
+  <h1 class="page-title" style="font-size:3.2rem">Ваш личный<br><em style="font-style:italic;color:var(--gold)">дневник здоровья</em></h1>
+  <p style="color:var(--muted);font-size:.95rem;font-weight:300;line-height:1.8;margin:18px 0 36px">
+    Общайтесь с нейросетью на родном языке — система сама извлечёт показатели из речи и сохранит их. Вся семья всегда в курсе.
+  </p>
+  <div style="display:flex;gap:12px;flex-wrap:wrap">
+    <a href="/login" class="btn btn-gold">Войти</a>
+    <a href="/register" class="btn btn-ghost">Зарегистрироваться</a>
+  </div>
+
+  <!-- Декоративные карточки -->
+  <div class="grid g3" style="margin-top:56px;opacity:.6">
+    <div class="stat-card"><div class="stat-label">Пульс</div><div class="stat-val">72</div><div class="stat-unit">уд/мин</div></div>
+    <div class="stat-card"><div class="stat-label">Давление</div><div class="stat-val">120/80</div><div class="stat-unit">мм рт. ст.</div></div>
+    <div class="stat-card"><div class="stat-label">Вес</div><div class="stat-val">68</div><div class="stat-unit">кг</div></div>
+  </div>
+</div>
+
+<!-- Авторизован -->
+<div id="authed" style="display:none">
+  <div class="page-hd">
+    <div class="eyebrow" id="greeting-time">Доброе утро</div>
+    <h1 class="page-title"><span id="hello-name">—</span></h1>
+    <p class="page-sub">Вот ваши последние показатели здоровья</p>
+  </div>
+
+  <div class="grid g3">
+    <div class="stat-card">
+      <div class="stat-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+      <div class="stat-label">Пульс</div>
+      <div class="stat-val" id="v-pulse">—</div>
+      <div class="stat-unit">уд/мин</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg></div>
+      <div class="stat-label">Давление</div>
+      <div class="stat-val" id="v-bp">—</div>
+      <div class="stat-unit">мм рт. ст.</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+      <div class="stat-label">Вес</div>
+      <div class="stat-val" id="v-weight">—</div>
+      <div class="stat-unit">кг</div>
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:24px">
+    <a href="/chat" class="card card-link card-gold">
+      <div style="font-size:1.5rem;margin-bottom:10px">💬</div>
+      <div style="font-family:'Cormorant Garamond',serif;font-size:1.25rem;font-weight:600;color:var(--cream);margin-bottom:8px">Чат с нейросетью</div>
+      <p style="color:var(--muted);font-size:.85rem;font-weight:300;line-height:1.7">Расскажите о самочувствии — давление, пульс и вес будут сохранены автоматически.</p>
+    </a>
+    <a href="/family" class="card card-link">
+      <div style="font-size:1.5rem;margin-bottom:10px">👨‍👩‍👧</div>
+      <div style="font-family:'Cormorant Garamond',serif;font-size:1.25rem;font-weight:600;color:var(--cream);margin-bottom:8px">Семья</div>
+      <p style="color:var(--muted);font-size:.85rem;font-weight:300;line-height:1.7">Создайте семейную группу или вступите по коду, чтобы следить за здоровьем близких.</p>
+    </a>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const token = getToken();
+  if (!token) { document.getElementById('guest').style.display='block'; return; }
+
+  document.getElementById('authed').style.display = 'block';
+  const h = new Date().getHours();
+  document.getElementById('greeting-time').textContent =
+    h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер';
+
+  await loadUser();
+  const nameEl = document.getElementById('sb-name');
+  if (nameEl) document.getElementById('hello-name').textContent = nameEl.textContent;
+
+  try {
+    const m = await api('/api/v1/stats/?days=7');
+    const last = t => m.filter(x=>x.metric_type===t).slice(-1)[0];
+    const fmt = x => { const v=x.value_json||x.value; return x.metric_type==='blood_pressure'?v.systolic+'/'+v.diastolic:v.value??'—'; };
+    const lp=last('pulse'); if(lp) document.getElementById('v-pulse').textContent=fmt(lp);
+    const lb=last('blood_pressure'); if(lb) document.getElementById('v-bp').textContent=fmt(lb);
+    const lw=last('weight'); if(lw) document.getElementById('v-weight').textContent=fmt(lw);
+  } catch {}
+});
+</script>
+{% endblock %}

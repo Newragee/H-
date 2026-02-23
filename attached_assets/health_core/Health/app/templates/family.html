@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Семья · HealthChat{% endblock %}
+{% block nv_fam %}active{% endblock %}
+
+{% block content %}
+<div class="page-hd">
+  <div class="eyebrow">Семья</div>
+  <h1 class="page-title">Семейная группа</h1>
+  <p class="page-sub" style="margin-bottom:0">Управляйте группой и следите за здоровьем близких</p>
+</div>
+
+<!-- Нет семьи -->
+<div id="no-fam" style="display:none">
+  <div class="grid g2">
+    <div class="card card-gold">
+      <div style="font-size:1.5rem;margin-bottom:12px">🏠</div>
+      <div style="font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--cream);margin-bottom:8px">Создать семью</div>
+      <p style="color:var(--muted);font-size:.85rem;font-weight:300;line-height:1.7;margin-bottom:20px">
+        Вы станете главой семьи. Система будет отслеживать ваши показатели, а члены семьи смогут их видеть.
+      </p>
+      <div class="field">
+        <label>Название семьи</label>
+        <input type="text" id="fam-name" placeholder="Например: Семья Ивановых">
+      </div>
+      <button class="btn btn-gold" onclick="createFam()">Создать</button>
+    </div>
+
+    <div class="card">
+      <div style="font-size:1.5rem;margin-bottom:12px">🔑</div>
+      <div style="font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--cream);margin-bottom:8px">Вступить по коду</div>
+      <p style="color:var(--muted);font-size:.85rem;font-weight:300;line-height:1.7;margin-bottom:20px">
+        Введите код приглашения от главы семьи.
+      </p>
+      <div class="field">
+        <label>Код приглашения</label>
+        <input type="text" id="inv-inp" placeholder="xYz1Ab2c" style="letter-spacing:.12em;font-size:1rem;font-weight:600">
+      </div>
+      <button class="btn btn-ghost" onclick="joinFam()">Вступить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Есть семья -->
+<div id="has-fam" style="display:none">
+  <div class="grid g2" style="align-items:start">
+    <div class="card card-gold">
+      <div class="sec-label">Семья</div>
+      <div style="font-family:'Cormorant Garamond',serif;font-size:1.6rem;font-weight:600;color:var(--cream);margin-bottom:16px" id="fam-title">—</div>
+
+      <div class="sec-label">Код приглашения</div>
+      <div class="invite-box">
+        <span class="inv-code" id="inv-code">—</span>
+        <div style="display:flex;gap:8px;flex-shrink:0">
+          <button class="btn btn-sm btn-ghost" onclick="copyCode()">Копировать</button>
+          <button class="btn btn-sm btn-outline" id="ref-btn" style="display:none" onclick="refreshCode()">Обновить</button>
+        </div>
+      </div>
+
+      <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-sm btn-danger" onclick="leaveFam()">Покинуть семью</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-label">Участники</div>
+      <div id="mems"><p style="color:var(--muted);font-size:.875rem">Загрузка…</p></div>
+    </div>
+  </div>
+
+  <!-- Статистика главы (только для member) -->
+  <div class="card" id="hd-stats" style="margin-top:24px;display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px">
+      <div style="font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--cream)">Показатели главы семьи</div>
+      <select id="mt-filter" class="btn btn-sm btn-ghost" style="font-size:.8rem;padding:8px 14px" onchange="loadHdStats()">
+        <option value="">Все показатели</option>
+        <option value="pulse">Пульс</option>
+        <option value="blood_pressure">Давление</option>
+        <option value="weight">Вес</option>
+      </select>
+    </div>
+    <div id="hd-list"><p style="color:var(--muted);font-size:.875rem">Загрузка…</p></div>
+  </div>
+</div>
+
+<script>
+requireAuth();
+
+const labels = {pulse:'Пульс',blood_pressure:'Давление',weight:'Вес'};
+let myRole = 'member';
+
+function fmt(m) {
+  const v=m.value_json||m.value;
+  if(!v) return '—';
+  return m.metric_type==='blood_pressure'?v.systolic+'/'+v.diastolic:(v.value??'—');
+}
+
+async function loadFam() {
+  try {
+    const info = await api('/api/v1/family/info');
+    document.getElementById('no-fam').style.display='none';
+    document.getElementById('has-fam').style.display='block';
+    document.getElementById('fam-title').textContent=info.name;
+    document.getElementById('inv-code').textContent=info.invite_code;
+
+    await loadMems();
+
+    if (myRole==='head') {
+      document.getElementById('ref-btn').style.display='inline-flex';
+    } else {
+      document.getElementById('hd-stats').style.display='block';
+      loadHdStats();
+    }
+  } catch {
+    document.getElementById('no-fam').style.display='block';
+    document.getElementById('has-fam').style.display='none';
+  }
+}
+
+async function loadMems() {
+  try {
+    const list = await api('/api/v1/family/members');
+    document.getElementById('mems').innerHTML = list.map(m=>{
+      const n=m.display_name||m.username;
+      const ab=n.charAt(0).toUpperCase();
+      const isHead=m.role==='head';
+      return `<div class="mem-row">
+        <div class="mem-av${isHead?'':' plain'}">${ab}</div>
+        <div style="flex:1"><div class="mem-name">${n}</div><div class="mem-user">@${m.username}</div></div>
+        <span class="role-pill${isHead?'':' member'}">${isHead?'Глава':'Участник'}</span>
+      </div>`;
+    }).join('');
+  } catch { document.getElementById('mems').innerHTML='<p style="color:var(--terra)">Ошибка</p>'; }
+}
+
+async function loadHdStats() {
+  const mt=document.getElementById('mt-filter')?.value||'';
+  const url='/api/v1/family/head/stats?days=30'+(mt?'&metric_type='+mt:'');
+  try {
+    const list=await api(url);
+    const el=document.getElementById('hd-list');
+    if(!list.length){el.innerHTML='<div class="empty"><p>Нет данных</p></div>';return;}
+    el.innerHTML=list.slice().reverse().map(m=>{
+      const v=fmt(m);
+      const d=new Date(m.timestamp).toLocaleString('ru',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+      return `<div class="mem-row">
+        <div class="mem-av plain" style="font-size:.72rem;font-weight:600;font-family:'Source Sans 3',sans-serif">${(labels[m.metric_type]||m.metric_type).slice(0,2).toUpperCase()}</div>
+        <div style="flex:1"><div class="mem-name">${labels[m.metric_type]||m.metric_type}</div><div class="mem-user">${d}</div></div>
+        <div style="font-family:'Cormorant Garamond',serif;font-size:1.4rem;font-weight:600;color:var(--gold)">${v}</div>
+      </div>`;
+    }).join('');
+  } catch { document.getElementById('hd-list').innerHTML='<p style="color:var(--terra)">Ошибка загрузки</p>'; }
+}
+
+async function createFam() {
+  const name=document.getElementById('fam-name').value.trim();
+  if(!name){toast('Введите название','err');return;}
+  try { await api('/api/v1/family/create','POST',{name}); toast('Семья создана','ok'); myRole='head'; await loadFam(); }
+  catch(e){toast(e.message,'err');}
+}
+
+async function joinFam() {
+  const code=document.getElementById('inv-inp').value.trim();
+  if(!code){toast('Введите код','err');return;}
+  try { await api('/api/v1/family/join','POST',{invite_code:code}); toast('Вы вступили в семью','ok'); myRole='member'; await loadFam(); }
+  catch(e){toast(e.message,'err');}
+}
+
+async function leaveFam() {
+  if(!confirm('Вы уверены? Глава расформирует семью.')) return;
+  try { const r=await api('/api/v1/family/leave','POST'); toast(r.detail,'ok'); await loadFam(); }
+  catch(e){toast(e.message,'err');}
+}
+
+async function refreshCode() {
+  try { const info=await api('/api/v1/family/invite/refresh','POST'); document.getElementById('inv-code').textContent=info.invite_code; toast('Код обновлён','ok'); }
+  catch(e){toast(e.message,'err');}
+}
+
+function copyCode() {
+  navigator.clipboard.writeText(document.getElementById('inv-code').textContent)
+    .then(()=>toast('Код скопирован','ok'));
+}
+
+document.addEventListener('DOMContentLoaded', async ()=>{
+  const u=await loadUser();
+  if(u) myRole=u.role;
+  await loadFam();
+});
+</script>
+{% endblock %}

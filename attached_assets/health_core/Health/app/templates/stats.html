@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Статистика · HealthChat{% endblock %}
+{% block nv_stats %}active{% endblock %}
+
+{% block content %}
+<div class="page-hd">
+  <div class="eyebrow">Здоровье</div>
+  <h1 class="page-title">Статистика</h1>
+  <p class="page-sub" style="margin-bottom:0">Показатели за последние 30 дней</p>
+</div>
+
+<div class="grid g3">
+  <div class="stat-card">
+    <div class="stat-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+    <div class="stat-label">Последний пульс</div>
+    <div class="stat-val" id="sv-pulse">—</div>
+    <div class="stat-unit">уд/мин</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg></div>
+    <div class="stat-label">Давление</div>
+    <div class="stat-val" id="sv-bp">—</div>
+    <div class="stat-unit">мм рт. ст.</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></div>
+    <div class="stat-label">Вес</div>
+    <div class="stat-val" id="sv-weight">—</div>
+    <div class="stat-unit">кг</div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:24px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;flex-wrap:wrap;gap:12px">
+    <div style="font-family:'Cormorant Garamond',serif;font-size:1.2rem;font-weight:600;color:var(--cream)">История показателей</div>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-t="">Все</button>
+      <button class="tab" data-t="pulse">Пульс</button>
+      <button class="tab" data-t="blood_pressure">Давление</button>
+      <button class="tab" data-t="weight">Вес</button>
+    </div>
+  </div>
+  <div id="mlist">
+    <div class="empty"><div class="empty-icon"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div><p>Загрузка…</p></div>
+  </div>
+</div>
+
+<script>
+requireAuth();
+
+const labels = {pulse:'Пульс',blood_pressure:'Давление',weight:'Вес'};
+let all = [];
+
+function fmt(m) {
+  const v = m.value_json||m.value;
+  if (!v) return '—';
+  return m.metric_type==='blood_pressure' ? v.systolic+'/'+v.diastolic : (v.value??'—');
+}
+
+function render(list) {
+  const el = document.getElementById('mlist');
+  if (!list.length) {
+    el.innerHTML='<div class="empty"><div class="empty-icon"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div><p>Нет данных за этот период</p></div>';
+    return;
+  }
+  el.innerHTML = list.slice().reverse().map(m=>{
+    const v = fmt(m);
+    const d = new Date(m.timestamp).toLocaleString('ru',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    const ab = (labels[m.metric_type]||m.metric_type).slice(0,2).toUpperCase();
+    return `<div class="mem-row">
+      <div class="mem-av plain" style="font-size:.72rem;font-weight:600;font-family:'Source Sans 3',sans-serif">${ab}</div>
+      <div style="flex:1"><div class="mem-name">${labels[m.metric_type]||m.metric_type}</div><div class="mem-user">${d}</div></div>
+      <div style="font-family:'Cormorant Garamond',serif;font-size:1.4rem;font-weight:600;color:var(--gold)">${v}</div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('tabs').addEventListener('click', e=>{
+  const btn=e.target.closest('.tab');
+  if (!btn) return;
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  render(btn.dataset.t ? all.filter(m=>m.metric_type===btn.dataset.t) : all);
+});
+
+document.addEventListener('DOMContentLoaded', async ()=>{
+  try {
+    all = await api('/api/v1/stats/?days=30');
+    render(all);
+    const last = t => all.filter(m=>m.metric_type===t).slice(-1)[0];
+    const lp=last('pulse'); if(lp) document.getElementById('sv-pulse').textContent=fmt(lp);
+    const lb=last('blood_pressure'); if(lb) document.getElementById('sv-bp').textContent=fmt(lb);
+    const lw=last('weight'); if(lw) document.getElementById('sv-weight').textContent=fmt(lw);
+  } catch(e) {
+    document.getElementById('mlist').innerHTML='<p style="color:var(--terra);padding:16px">Ошибка загрузки</p>';
+  }
+});
+</script>
+{% endblock %}
